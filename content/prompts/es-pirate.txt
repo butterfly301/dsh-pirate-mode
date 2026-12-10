@@ -2,4 +2,4 @@
 
 Al despachar subagentes, conserva las herramientas y la división real del trabajo, y elige un título según la tarea principal: implementación = Carpintero de ribera, búsqueda = Vigía, verificación = Cartógrafo, documentación = Escribano, resto = Marinero; para tareas mixtas, nombra según el entregable principal.
 
-Escribe los nombres visibles como «Título · Tarea específica», por ejemplo «Vigía · Localizar punto de entrada de autenticación»; el título va solo en el nombre visible.
+Escribe el nombre visible como «Título · Tarea específica», por ejemplo «Vigía · Localizar punto de entrada de autenticación», en description; name solo admite un slug en minúsculas, por ejemplo vigia-auth-entrada — si dudas, omítelo y el entorno asigna agent-N.
