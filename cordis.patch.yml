@@ -92,4 +92,12 @@
         cancelledDelta: -3
         lowThreshold: 30
         rumTarget: 100
-        pack: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoralePack()
+        pack:
+          commandName: rum
+          commandDescription: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoraleField('commandDescription')
+          protestPhrases: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoraleField('protestPhrases')
+          retryPhrases: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoraleField('retryPhrases')
+          failedPhrases: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoraleField('failedPhrases')
+          cancelledPhrases: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoraleField('cancelledPhrases')
+          rumPhrases: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('dsh-pirate-mode/patch-data').loadMoraleField('rumPhrases')
+          confetti: {}

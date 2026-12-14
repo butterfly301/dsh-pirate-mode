@@ -139,6 +139,10 @@ function loadMoralePack() {
   }
 }
 
+function loadMoraleField(field) {
+  return loadMoralePack()[field]
+}
+
 module.exports = {
   loadMessages,
   loadSvgDataUrl,
@@ -148,4 +152,5 @@ module.exports = {
   loadIdentityTemplates,
   loadSoundUrls,
   loadMoralePack,
+  loadMoraleField,
 }

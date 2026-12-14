@@ -15,6 +15,7 @@ import {
   BRAND_SLOTS,
   DEFAULT_INTERVAL_MS,
   DEFAULT_MAX_SOUND_BYTES,
+  DEFAULT_MORALE_COMMAND,
   FLAG_CHANGED_EVENT,
   FLAG_ROUTE,
   LOCALE,
@@ -22,6 +23,7 @@ import {
   ALLOWED_FLAG_MIME,
   MORALE,
   MORALE_PHRASE_FIELDS,
+  MORALE_STATE_ROUTE,
   PIRATE_MODE,
   PROMPT,
   ROTATE,
@@ -34,6 +36,7 @@ import {
   collectLanguageOptions,
   formatHeroHeadline,
   isPlainObject,
+  normalizeMoraleCommandName,
   normalizeSegmentEntry,
   normalizeThresholds,
   pickDefaultLang,
@@ -58,6 +61,8 @@ export function createPanel(React) {
     const [phraseDrafts, setPhraseDrafts] = useState({});
     const [shakeDrafts, setShakeDrafts] = useState({});
     const [moraleTextDrafts, setMoraleTextDrafts] = useState({});
+    const [moraleCommandNameDraft, setMoraleCommandNameDraft] = useState(undefined);
+    const [moraleCommandState, setMoraleCommandState] = useState({ requested: null, active: null, error: null });
     const [intervalDraft, setIntervalDraft] = useState(null);
     const [thresholdDrafts, setThresholdDrafts] = useState(null);
     const [shipNameDraft, setShipNameDraft] = useState(undefined);
@@ -77,6 +82,7 @@ export function createPanel(React) {
     const savedRef = useRef(null);
     const pendingBackupActionRef = useRef(null);
     const brandSlotCacheRef = useRef({});
+    const moraleStateTimerRef = useRef(null);
 
     const ids = useMemo(() => Object.keys(forms), [forms]);
 
@@ -130,10 +136,27 @@ export function createPanel(React) {
         .catch(() => {});
     }, []);
 
+    const refreshMoraleCommandState = useCallback(() => {
+      if (typeof fetch !== 'function') return;
+      fetch(`${MORALE_STATE_ROUTE}?since=999999999`, { cache: 'no-store' })
+        .then((res) => (res && res.ok ? res.json() : null))
+        .then((payload) => {
+          if (payload && payload.ok && isPlainObject(payload.command)) {
+            setMoraleCommandState({
+              requested: payload.command.requested ?? null,
+              active: payload.command.active ?? null,
+              error: payload.command.error ?? null,
+            });
+          }
+        })
+        .catch(() => {});
+    }, []);
+
     useEffect(() => {
       ensureLocale(readActive(locale));
       refreshFlagState();
       refreshSoundCustom();
+      refreshMoraleCommandState();
       hydrateMasterBackup();
 
       const onFlagChanged = (evt) => {
@@ -167,9 +190,13 @@ export function createPanel(React) {
           window.removeEventListener(FLAG_CHANGED_EVENT, onFlagChanged);
           window.removeEventListener(SOUND_UPDATED_EVENT, onSoundUpdated);
         }
+        if (moraleStateTimerRef.current) {
+          clearTimeout(moraleStateTimerRef.current);
+          moraleStateTimerRef.current = null;
+        }
         try { unsubUi?.(); } catch {}
       };
-    }, [subscribeUi, ensureLocale, locale, refreshFlagState, refreshSoundCustom, hydrateMasterBackup]);
+    }, [subscribeUi, ensureLocale, locale, refreshFlagState, refreshSoundCustom, refreshMoraleCommandState, hydrateMasterBackup]);
 
     const syncFromForms = useCallback(() => {
       const next = {};
@@ -225,6 +252,7 @@ export function createPanel(React) {
           intervalDraft,
           thresholdDrafts,
           moraleTextDrafts,
+          moraleCommandNameDraft,
           shipNameDraft,
           mateNameDraft,
           locale,
@@ -253,6 +281,7 @@ export function createPanel(React) {
         setPhraseDrafts({});
         setShakeDrafts({});
         setMoraleTextDrafts({});
+        setMoraleCommandNameDraft(undefined);
         setIntervalDraft(null);
         setThresholdDrafts(null);
         setShipNameDraft(undefined);
@@ -260,6 +289,12 @@ export function createPanel(React) {
         setDirty(false);
         syncFromForms();
         setStatus('saved');
+        refreshMoraleCommandState();
+        if (moraleStateTimerRef.current) clearTimeout(moraleStateTimerRef.current);
+        moraleStateTimerRef.current = setTimeout(() => {
+          moraleStateTimerRef.current = null;
+          refreshMoraleCommandState();
+        }, 250);
         if (pendingLocaleTarget) localeSwitcher.switchWhenRegistered(pendingLocaleTarget);
       } catch (cause) {
         const msg = cause && cause.partialSaved?.length
@@ -422,11 +457,13 @@ export function createPanel(React) {
           intervalDraft,
           thresholdDrafts: thresholdDrafts && !resolveThresholdValues(rotPack, thresholdDrafts) ? null : thresholdDrafts,
           moraleTextDrafts,
+          moraleCommandNameDraft,
         });
         pendingBackupActionRef.current = 'save';
         setPhraseDrafts({});
         setShakeDrafts({});
         setMoraleTextDrafts({});
+        setMoraleCommandNameDraft(undefined);
         setIntervalDraft(null);
         setThresholdDrafts(null);
         const patches = buildDisablePatches();
@@ -435,6 +472,7 @@ export function createPanel(React) {
         }
         return;
       }
+      setMoraleCommandNameDraft(undefined);
       const patches = buildRestorePatches({ saved: savedRef.current, baseOf });
       pendingBackupActionRef.current = 'clear';
       for (const [id, patch] of Object.entries(patches)) {
@@ -659,6 +697,29 @@ export function createPanel(React) {
       }
     };
     const onEditMorale = (key, val) => setLocal(MORALE, { [key]: val });
+    const savedCommandRaw = typeof moralePack?.commandName === 'string' ? moralePack.commandName : '';
+    const savedCommandParsed = normalizeMoraleCommandName(savedCommandRaw);
+    const savedCommandName = savedCommandParsed.ok ? savedCommandParsed.name : DEFAULT_MORALE_COMMAND;
+    const moraleCommandNameValue = moraleCommandNameDraft !== undefined
+      ? moraleCommandNameDraft
+      : (savedCommandRaw || DEFAULT_MORALE_COMMAND);
+    const currentCommandParsed = normalizeMoraleCommandName(moraleCommandNameValue);
+    const moraleCommandError = currentCommandParsed.ok ? '' : t('invalidMoraleCommandName');
+    const displayMoraleCommand = currentCommandParsed.ok ? currentCommandParsed.name : savedCommandName;
+    const isCustomMoraleCommand = moraleCommandNameValue.trim() !== ''
+      && (currentCommandParsed.ok ? currentCommandParsed.name !== DEFAULT_MORALE_COMMAND : true);
+    const onEditMoraleCommandName = (raw) => {
+      if (!hasMoralePack) return;
+      dirtyRef.current = true;
+      setMoraleCommandNameDraft(String(raw));
+      setDirty(true);
+    };
+    const onRestoreMoraleCommandName = () => {
+      if (!hasMoralePack) return;
+      dirtyRef.current = true;
+      setMoraleCommandNameDraft(DEFAULT_MORALE_COMMAND);
+      setDirty(true);
+    };
 
     return h('div', { className: 'pm-panel' },
       h('div', { className: 'pm-head' },
@@ -689,7 +750,18 @@ export function createPanel(React) {
         t,
       }),
       h(SoundCard, { soundVal, soundCustom, onEditSound, onPreviewSound, onUploadSound, onResetSound, t }),
-      h(MoraleCard, { moraleVal, onEditMorale, t }),
+      h(MoraleCard, {
+        moraleVal,
+        onEditMorale,
+        commandNameValue: moraleCommandNameValue,
+        commandPreview: displayMoraleCommand,
+        isCustomCommand: isCustomMoraleCommand,
+        commandError: moraleCommandError,
+        commandState: moraleCommandState,
+        onEditCommandName: onEditMoraleCommandName,
+        onRestoreCommandName: onRestoreMoraleCommandName,
+        t,
+      }),
       h(LanguageCard, {
         langOptions,
         activeLangId,
@@ -709,6 +781,7 @@ export function createPanel(React) {
         promptText: promptTexts[activeLangId] || '',
         onEditPrompt,
         hasMoralePack,
+        moraleCommandName: displayMoraleCommand,
         moraleTexts,
         onEditMoraleText,
         t,

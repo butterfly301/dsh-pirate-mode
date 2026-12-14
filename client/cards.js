@@ -2,13 +2,17 @@ import {
   BRAND_ACCEPT,
   BRAND_SLOTS,
   DEFAULT_FLAG_IMAGE_ROUTE,
+  DEFAULT_MORALE_COMMAND,
   FLAG_IMAGE_ROUTE,
   MAX_IDENTITY_NAME_LENGTH,
+  MAX_MORALE_COMMAND_LENGTH,
   MORALE_NUMERIC_FIELDS,
   MORALE_PHRASE_FIELDS,
   PHRASE_SEGMENTS,
   SOUND_ACCEPT,
   deepEqual,
+  formatCommandLabel,
+  formatRequestedCommand,
   isPlainObject,
 } from './helpers.js';
 
@@ -282,14 +286,56 @@ export function createCards(React) {
       soundCustom?.available === false ? h('div', { className: 'pm-note' }, t('soundUnavailable')) : null);
   }
 
-  function MoraleCard({ moraleVal, onEditMorale, t }) {
+  function MoraleCard({
+    moraleVal,
+    onEditMorale,
+    commandNameValue,
+    commandPreview = DEFAULT_MORALE_COMMAND,
+    isCustomCommand = false,
+    commandError = '',
+    commandState = null,
+    onEditCommandName,
+    onRestoreCommandName,
+    t,
+  }) {
     if (!isPlainObject(moraleVal) || !isPlainObject(moraleVal.pack)) return null;
+    const conflictMessage = commandState?.error
+      ? (commandState.active
+        ? t('moraleCommandConflict')
+          .split('{requested}').join(formatRequestedCommand(commandState.requested))
+          .split('{active}').join(`/${commandState.active}`)
+        : t('moraleCommandInactive')
+          .split('{requested}').join(formatRequestedCommand(commandState.requested)))
+      : '';
     return h('div', { className: 'pm-card' },
       h('div', { className: 'pm-card__title' }, t('moraleSection')),
-      h('div', { className: 'pm-card__hint' }, t('moraleSectionHint')),
+      h('div', { className: 'pm-card__hint' }, formatCommandLabel(t('moraleSectionHint'), commandPreview)),
+      h('div', { className: 'pm-field' },
+        h('span', { className: 'pm-field__label' }, t('moraleCommandName')),
+        h('div', { className: 'pm-inline' },
+          h('div', { className: 'pm-command-input' },
+            h('span', { className: 'pm-command-input__prefix', 'aria-hidden': 'true' }, '/'),
+            h('input', {
+              type: 'text',
+              maxLength: MAX_MORALE_COMMAND_LENGTH + 1,
+              placeholder: DEFAULT_MORALE_COMMAND,
+              value: commandNameValue,
+              'aria-label': t('moraleCommandName'),
+              onChange: (e) => onEditCommandName(e.target.value),
+            })),
+          isCustomCommand ? h('button', {
+            type: 'button',
+            className: 'pm-btn',
+            onClick: onRestoreCommandName,
+          }, t('restoreDefault')) : null),
+        commandError
+          ? h('span', { className: 'pm-error' }, commandError)
+          : h('span', { className: 'pm-note' }, formatCommandLabel(t('moraleCommandNameHint'), commandPreview)),
+        conflictMessage ? h('div', { className: 'pm-error' }, conflictMessage) : null),
       h('div', { className: 'pm-grid-3' },
         MORALE_NUMERIC_FIELDS.map(([key, labelKey, defVal]) => h('div', { className: 'pm-field', key },
-          h('span', { className: 'pm-field__label' }, t(labelKey)),
+          h('span', { className: 'pm-field__label' },
+            key === 'rumTarget' ? formatCommandLabel(t(labelKey), commandPreview) : t(labelKey)),
           h('input', {
             type: 'number',
             step: 1,
@@ -306,7 +352,7 @@ export function createCards(React) {
     hasRotPack, phraseSegments, onEditPhrases, shakeText, onEditShakePhrases, intervalText, onEditInterval,
     thresholdTexts, onEditThreshold,
     hasPromptPack, promptText, onEditPrompt,
-    hasMoralePack, moraleTexts, onEditMoraleText,
+    hasMoralePack, moraleCommandName = DEFAULT_MORALE_COMMAND, moraleTexts, onEditMoraleText,
     t,
   }) {
     return h('div', { className: 'pm-card' },
@@ -406,17 +452,18 @@ export function createCards(React) {
               })) : h('div', { className: 'pm-note' }, t('noPrompts'))),
 
           hasMoralePack ? h('div', { className: 'pm-subsection' },
-            h('div', { className: 'pm-subsection__title' }, t('moraleTexts')),
-            h('div', { className: 'pm-subsection__hint' }, t('moraleTextsHint')),
+            h('div', { className: 'pm-subsection__title' }, formatCommandLabel(t('moraleTexts'), moraleCommandName)),
+            h('div', { className: 'pm-subsection__hint' }, formatCommandLabel(t('moraleTextsHint'), moraleCommandName)),
             h('div', { className: 'pm-field' },
-              h('span', { className: 'pm-field__label' }, t('moraleCommandDesc')),
+              h('span', { className: 'pm-field__label' }, formatCommandLabel(t('moraleCommandDesc'), moraleCommandName)),
               h('input', {
                 type: 'text',
                 value: moraleTexts.commandDescription || '',
                 onChange: (e) => onEditMoraleText(activeLangId, 'commandDescription', e.target.value),
               })),
             MORALE_PHRASE_FIELDS.map(([field, labelKey]) => h('div', { className: 'pm-field', key: field },
-              h('span', { className: 'pm-field__label' }, t(labelKey)),
+              h('span', { className: 'pm-field__label' },
+                field === 'rumPhrases' ? formatCommandLabel(t(labelKey), moraleCommandName) : t(labelKey)),
               h('textarea', {
                 value: moraleTexts[field] || '',
                 onChange: (e) => onEditMoraleText(activeLangId, field, e.target.value),

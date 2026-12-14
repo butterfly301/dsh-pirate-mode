@@ -145,6 +145,7 @@ const CONTRACT_ROUTES = [
   '/ocean-background/flag',
   '/ocean-background/flag/image',
   '/sound-pack-loader/custom',
+  '/crew-morale/state',
 ];
 const CONTRACT_PREFIX_ROUTES = new Set(['/sound-pack-loader/custom']);
 const CONTRACT_NAMESPACES = [
@@ -189,7 +190,7 @@ for (const file of contractFiles) {
       seenEvents.add(value);
     }
   }
-  for (const match of text.matchAll(/['"`](\/(?:ocean-background\/flag|sound-pack-loader\/custom)[^'"`\s]*)['"`]/gu)) {
+  for (const match of text.matchAll(/['"`](\/(?:ocean-background\/flag|sound-pack-loader\/custom|crew-morale\/state)[^'"`\s]*)['"`]/gu)) {
     const value = match[1];
     if (CONTRACT_ROUTES.includes(value)) {
       seenRoutes.add(value);

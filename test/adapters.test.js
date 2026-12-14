@@ -108,7 +108,9 @@ test('master backup capture, disable (including window-shake), and restore round
   });
 
   assert.ok(opsByNs['dsh-rotate-status-text'].some((op) => op.path.join('.') === 'pack.shakePhrases.zh-pirate'));
-  assert.ok(opsByNs['dsh-crew-morale'].some((op) => op.path.join('.') === 'pack.rumPhrases.zh-pirate'));
+  const moralePackOp = opsByNs['dsh-crew-morale'].find((op) => op.path.join('.') === 'pack');
+  assert.ok(moralePackOp);
+  assert.deepEqual(moralePackOp.value.rumPhrases['zh-pirate'], ['新乾杯语']);
 });
 
 test('collectLanguageOptions includes shakePhrases and morale pack languages', () => {
@@ -116,4 +118,104 @@ test('collectLanguageOptions includes shakePhrases and morale pack languages', (
   const ids = opts.map((o) => o.id);
   assert.ok(ids.includes('ja-pirate'));
   assert.ok(ids.includes('fr-pirate'));
+});
+
+test('buildCommitPlan normalizes and commits pack.commandName, rejects invalid names, and preserves custom commandName across backup/restore', () => {
+  const { forms, valueOf, baseOf, applyPatches } = makeFormStore({
+    'pirate-mode': { value: { identity: { shipNameOverride: false, mateName: '', templates: {} } } },
+    'brand-pack-loader': { value: { pack: { id: 'pirate', sidebarMark: false, heroMark: false, wordmark: false } } },
+    'locale-pack-loader': { value: { packs: [{ id: 'zh-pirate', label: '海盗中文', fallback: 'zh', dictionaries: {} }], pack: false } },
+    'dsh-rotate-status-text': { value: { pack: { intervalMs: 10000, thresholds: [30, 60], phrases: {}, shakePhrases: {} } } },
+    'prompt-loader': { value: { pack: { texts: {} } } },
+    'dsh-crew-morale': {
+      value: {
+        initial: 100,
+        pack: {
+          commandName: 'rum',
+          commandDescription: {},
+          protestPhrases: {},
+          retryPhrases: {},
+          failedPhrases: {},
+          cancelledPhrases: {},
+          rumPhrases: {},
+        },
+      },
+    },
+    'dsh-window-shake': { value: { enabled: true, cooldownMs: 60000 } },
+  });
+
+  const commitWith = (draft) => buildCommitPlan({
+    forms,
+    valueOf,
+    baseOf,
+    savedBackup: null,
+    phraseDrafts: {},
+    shakeDrafts: {},
+    intervalDraft: null,
+    thresholdDrafts: null,
+    moraleTextDrafts: {},
+    moraleCommandNameDraft: draft,
+    shipNameDraft: undefined,
+    mateNameDraft: undefined,
+    locale: { getSnapshot: () => ({ active: 'zh-pirate' }) },
+    t: (k) => k,
+  });
+
+  // Unchanged default produces no commandName op
+  assert.equal(commitWith(undefined).opsByNs['dsh-crew-morale'], undefined);
+
+  // '/AAA' normalizes to 'aaa' and commits the full pack object
+  const planA = commitWith('/AAA');
+  assert.equal(planA.opsByNs['dsh-crew-morale'].length, 1);
+  assert.equal(planA.opsByNs['dsh-crew-morale'][0].op, 'set');
+  assert.deepEqual(planA.opsByNs['dsh-crew-morale'][0].path, ['pack']);
+  assert.equal(planA.opsByNs['dsh-crew-morale'][0].value.commandName, 'aaa');
+
+  // 'else' emits 'else'
+  const planB = commitWith('else');
+  assert.equal(planB.opsByNs['dsh-crew-morale'].length, 1);
+  assert.equal(planB.opsByNs['dsh-crew-morale'][0].op, 'set');
+  assert.deepEqual(planB.opsByNs['dsh-crew-morale'][0].path, ['pack']);
+  assert.equal(planB.opsByNs['dsh-crew-morale'][0].value.commandName, 'else');
+
+  // Invalid names throw invalidMoraleCommandName
+  for (const invalid of ['/', '//aaa', 'bad cmd', '干杯', 'a'.repeat(33)]) {
+    assert.throws(() => commitWith(invalid), /invalidMoraleCommandName/);
+  }
+
+  // Backup/restore preserves custom commandName and survives invalid draft during disable
+  const backup = captureMasterBackup({
+    valueOf,
+    phraseDrafts: {},
+    shakeDrafts: {},
+    intervalDraft: null,
+    thresholdDrafts: null,
+    moraleTextDrafts: {},
+    moraleCommandNameDraft: '/aaa',
+  });
+  assert.equal(backup['dsh-crew-morale'].commandName, 'aaa');
+
+  const safeBackup = captureMasterBackup({
+    valueOf,
+    phraseDrafts: {},
+    shakeDrafts: {},
+    intervalDraft: null,
+    thresholdDrafts: null,
+    moraleTextDrafts: {},
+    moraleCommandNameDraft: 'bad cmd',
+  });
+  assert.equal(safeBackup['dsh-crew-morale'].commandName, 'rum');
+
+  applyPatches(buildDisablePatches());
+  assert.equal(valueOf('dsh-crew-morale').pack, false);
+
+  applyPatches(buildRestorePatches({ saved: backup, baseOf }));
+  assert.equal(valueOf('dsh-crew-morale').pack.commandName, 'aaa');
+
+  // Empty draft resets custom 'aaa' back to 'rum'
+  const resetPlan = commitWith('   ');
+  assert.equal(resetPlan.opsByNs['dsh-crew-morale'].length, 1);
+  assert.equal(resetPlan.opsByNs['dsh-crew-morale'][0].op, 'set');
+  assert.deepEqual(resetPlan.opsByNs['dsh-crew-morale'][0].path, ['pack']);
+  assert.equal(resetPlan.opsByNs['dsh-crew-morale'][0].value.commandName, 'rum');
 });

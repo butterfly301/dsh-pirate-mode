@@ -17,6 +17,7 @@ const require = createRequire(import.meta.url);
 const {
   loadIdentityTemplates,
   loadMessages,
+  loadMoraleField,
   loadMoralePack,
   loadPhrases,
   loadPrompts,
@@ -128,6 +129,10 @@ test('patch-data loaders load all 8 languages, morale pack, and bundled WAV URLs
 
   const moraleNoDup = loadMoralePack();
   assert.deepEqual(moraleNoDup.confetti, {});
+  assert.deepEqual(loadMoraleField('rumPhrases'), morale.rumPhrases);
+
+  const patchYml = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
+  assert.equal(/name:\s*'dsh-crew-morale'[\s\S]*?\n\s*pack:\s*!!js/u.test(patchYml), false);
 });
 
 test('pickLocalized prefers English before first entry and preview matches prompt section', () => {

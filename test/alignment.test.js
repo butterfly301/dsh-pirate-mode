@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readService as readPirate } from '../index.js';
-import { readService as readMorale, pickLocalized as pickMorale } from '../../dsh-crew-morale/index.js';
+import { readService as readMorale, pickLocalized as pickMorale, normalizeCommandName as normalizeMoraleCmdHost } from '../../dsh-crew-morale/index.js';
+import { normalizeMoraleCommandName as normalizeMoraleCmdUi } from '../client/helpers.js';
 import { readService as readSound } from '../../dsh-sound-pack-loader/index.js';
 import { readService as readRotate } from '../../dsh-rotate-status-text/host/turn-state.js';
 import { readService as readOcean } from '../../dsh-ocean-background/host/session-state.js';
@@ -50,5 +51,30 @@ test('text-family pickLocalized copies agree on trim and fallback order', () => 
     for (const preference of prefs) {
       assert.equal(pickPrompt(map, preference), pickMorale(map, preference));
     }
+  }
+});
+
+test('host and UI morale commandName normalizers agree on valid and invalid inputs', () => {
+  const inputs = [
+    undefined,
+    null,
+    '',
+    '   ',
+    'rum',
+    '/aaa',
+    ' /Else ',
+    'a_b-1',
+    '/',
+    '//aaa',
+    'a/b',
+    'my cmd',
+    '-abc',
+    '_abc',
+    '干杯',
+    'a'.repeat(32),
+    'a'.repeat(33),
+  ];
+  for (const input of inputs) {
+    assert.deepEqual(normalizeMoraleCmdUi(input), normalizeMoraleCmdHost(input), `mismatch for ${String(input)}`);
   }
 });

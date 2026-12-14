@@ -30,6 +30,10 @@ export const SOUND_CUSTOM_ROUTE = '/sound-pack-loader/custom';
 export const SOUND_PREVIEW_EVENT = 'dsh:sound-pack-loader:preview';
 export const SOUND_UPDATED_EVENT = 'dsh:sound-pack-loader:updated';
 export const BACKUP_ROUTE = '/pirate-mode/master-backup';
+export const MORALE_STATE_ROUTE = '/crew-morale/state';
+export const DEFAULT_MORALE_COMMAND = 'rum';
+export const MAX_MORALE_COMMAND_LENGTH = 32;
+const MORALE_COMMAND_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/u;
 
 export const PIRATE_MODE = 'pirate-mode';
 export const BRAND = 'brand-pack-loader';
@@ -81,6 +85,33 @@ export const MORALE_NUMERIC_FIELDS = [
 
 export function isPlainObject(value) {
   return !!(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+export function normalizeMoraleCommandName(raw) {
+  if (raw === undefined || raw === null) {
+    return { ok: true, name: DEFAULT_MORALE_COMMAND, requested: DEFAULT_MORALE_COMMAND, error: null };
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    return { ok: true, name: DEFAULT_MORALE_COMMAND, requested: DEFAULT_MORALE_COMMAND, error: null };
+  }
+  const stripped = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
+  const normalized = stripped.toLowerCase();
+  if (!MORALE_COMMAND_RE.test(normalized)) {
+    return { ok: false, name: null, requested: trimmed, error: 'invalid_command_name' };
+  }
+  return { ok: true, name: normalized, requested: normalized, error: null };
+}
+
+export function formatCommandLabel(template, commandName) {
+  const cmd = commandName || DEFAULT_MORALE_COMMAND;
+  return String(template ?? '').split('{command}').join(`/${cmd}`);
+}
+
+export function formatRequestedCommand(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return `/${DEFAULT_MORALE_COMMAND}`;
+  return text.startsWith('/') ? text : `/${text}`;
 }
 
 export function deepEqual(a, b) {

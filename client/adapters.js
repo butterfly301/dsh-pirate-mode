@@ -3,6 +3,7 @@ import {
   BRAND_SLOTS,
   CONFETTI,
   DEFAULT_INTERVAL_MS,
+  DEFAULT_MORALE_COMMAND,
   LOCALE,
   LOCALE_PREF,
   MORALE,
@@ -17,6 +18,7 @@ import {
   deepEqual,
   findPiratePackFor,
   isPlainObject,
+  normalizeMoraleCommandName,
   normalizeSegmentEntry,
   normalizeThresholds,
   parsePhraseLines,
@@ -86,12 +88,31 @@ export function buildNormalizedRotatePack({
   };
 }
 
-export function buildNormalizedMoralePack({ currentPack, moraleTextDrafts = {} }) {
+export function buildNormalizedMoralePack({
+  currentPack,
+  moraleTextDrafts = {},
+  moraleCommandNameDraft,
+  invalidCommandNameMessage = 'invalidMoraleCommandName',
+}) {
   if (!isPlainObject(currentPack)) return currentPack;
   const next = {
     ...currentPack,
     commandDescription: isPlainObject(currentPack.commandDescription) ? { ...currentPack.commandDescription } : {},
   };
+  if (moraleCommandNameDraft !== undefined) {
+    const parsed = normalizeMoraleCommandName(moraleCommandNameDraft);
+    if (!parsed.ok) throw new Error(invalidCommandNameMessage);
+    next.commandName = parsed.name;
+  } else if (typeof currentPack.commandName === 'string') {
+    if (currentPack.commandName.trim() === '') {
+      next.commandName = DEFAULT_MORALE_COMMAND;
+    } else {
+      const parsed = normalizeMoraleCommandName(currentPack.commandName);
+      if (parsed.ok) next.commandName = parsed.name;
+    }
+  } else {
+    next.commandName = DEFAULT_MORALE_COMMAND;
+  }
   for (const [field] of MORALE_PHRASE_FIELDS) {
     next[field] = isPlainObject(currentPack[field]) ? { ...currentPack[field] } : {};
   }
@@ -171,6 +192,7 @@ export function captureMasterBackup({
   intervalDraft,
   thresholdDrafts,
   moraleTextDrafts,
+  moraleCommandNameDraft,
 }) {
   const rawRot = valueOf(ROTATE).pack;
   let rotBackup = rawRot;
@@ -186,9 +208,18 @@ export function captureMasterBackup({
     rotBackup = rawRot;
   }
   const rawMoralePack = valueOf(MORALE).pack;
-  const moraleBackup = isPlainObject(rawMoralePack)
-    ? buildNormalizedMoralePack({ currentPack: rawMoralePack, moraleTextDrafts })
-    : rawMoralePack;
+  let moraleBackup = rawMoralePack;
+  if (isPlainObject(rawMoralePack)) {
+    try {
+      moraleBackup = buildNormalizedMoralePack({
+        currentPack: rawMoralePack,
+        moraleTextDrafts,
+        moraleCommandNameDraft,
+      });
+    } catch {
+      moraleBackup = buildNormalizedMoralePack({ currentPack: rawMoralePack, moraleTextDrafts });
+    }
+  }
 
   return {
     [BRAND]: valueOf(BRAND).pack,
@@ -244,6 +275,7 @@ export function buildCommitPlan({
   intervalDraft,
   thresholdDrafts,
   moraleTextDrafts,
+  moraleCommandNameDraft,
   shipNameDraft,
   mateNameDraft,
   locale,
@@ -415,27 +447,48 @@ export function buildCommitPlan({
     }
     const prevPack = prevMorale.pack;
     const nextPack = isPlainObject(nextMorale.pack)
-      ? buildNormalizedMoralePack({ currentPack: nextMorale.pack, moraleTextDrafts })
+      ? buildNormalizedMoralePack({
+        currentPack: nextMorale.pack,
+        moraleTextDrafts,
+        moraleCommandNameDraft,
+        invalidCommandNameMessage: t('invalidMoraleCommandName'),
+      })
       : nextMorale.pack;
     if (!isPlainObject(prevPack) || !isPlainObject(nextPack)) {
       if (!deepEqual(nextPack, prevPack)) pushOp(MORALE, ['pack'], nextPack);
     } else {
-      const prevDesc = isPlainObject(prevPack.commandDescription) ? prevPack.commandDescription : {};
-      const nextDesc = isPlainObject(nextPack.commandDescription) ? nextPack.commandDescription : {};
-      for (const langId of Object.keys({ ...prevDesc, ...nextDesc })) {
-        if ((nextDesc[langId] || '') !== (prevDesc[langId] || '')) {
-          pushOp(MORALE, ['pack', 'commandDescription', langId], nextDesc[langId] || '');
-        }
-      }
-      for (const [field] of MORALE_PHRASE_FIELDS) {
-        const pMap = isPlainObject(prevPack[field]) ? prevPack[field] : {};
-        const nMap = isPlainObject(nextPack[field]) ? nextPack[field] : {};
-        for (const langId of Object.keys({ ...pMap, ...nMap })) {
-          if (!deepEqual(nMap[langId] || [], pMap[langId] || [])) {
-            pushOp(MORALE, ['pack', field, langId], nMap[langId] || []);
+      const prevCmd = typeof prevPack.commandName === 'string' ? prevPack.commandName : '';
+      const nextCmd = typeof nextPack.commandName === 'string' && nextPack.commandName
+        ? nextPack.commandName
+        : DEFAULT_MORALE_COMMAND;
+      let packChanged = nextCmd !== prevCmd && (prevCmd !== '' || nextCmd !== DEFAULT_MORALE_COMMAND);
+      if (!packChanged) {
+        const prevDesc = isPlainObject(prevPack.commandDescription) ? prevPack.commandDescription : {};
+        const nextDesc = isPlainObject(nextPack.commandDescription) ? nextPack.commandDescription : {};
+        for (const langId of Object.keys({ ...prevDesc, ...nextDesc })) {
+          if ((nextDesc[langId] || '') !== (prevDesc[langId] || '')) {
+            packChanged = true;
+            break;
           }
         }
       }
+      if (!packChanged) {
+        for (const [field] of MORALE_PHRASE_FIELDS) {
+          const pMap = isPlainObject(prevPack[field]) ? prevPack[field] : {};
+          const nMap = isPlainObject(nextPack[field]) ? nextPack[field] : {};
+          for (const langId of Object.keys({ ...pMap, ...nMap })) {
+            if (!deepEqual(nMap[langId] || [], pMap[langId] || [])) {
+              packChanged = true;
+              break;
+            }
+          }
+          if (packChanged) break;
+        }
+      }
+      if (!packChanged && !deepEqual(nextPack.confetti || {}, prevPack.confetti || {})) {
+        packChanged = true;
+      }
+      if (packChanged) pushOp(MORALE, ['pack'], nextPack);
     }
   }
 

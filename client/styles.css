@@ -160,6 +160,30 @@
 .pm-btn:disabled { opacity: .5; cursor: not-allowed; }
 .pm-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pm-inline > input { flex: 1 1 200px; width: auto; }
+.pm-command-input {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 200px;
+  border: 1px solid var(--pm-border);
+  border-radius: var(--pm-radius);
+  background: var(--pm-bg);
+  overflow: hidden;
+}
+.pm-command-input:focus-within { outline: 2px solid var(--pm-accent); outline-offset: 1px; }
+.pm-command-input__prefix {
+  padding: 0 0 0 9px;
+  color: var(--pm-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  user-select: none;
+}
+.pm-panel .pm-command-input input[type=text] {
+  border: none;
+  background: transparent;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 2px;
+  outline: none;
+}
 .pm-flag-preview {
   width: 88px;
   height: 44px;

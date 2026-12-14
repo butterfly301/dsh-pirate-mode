@@ -1,6 +1,6 @@
 {
   "name": "dsh-pirate-mode",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "description": "Configuration bundle for pirate brand marks, per-language dictionaries, rotating status phrases, ocean background, notification chimes, crew morale, window shake, and an editable first-mate persona.",
   "license": "MIT",
@@ -68,7 +68,7 @@
     "dsh-window-shake": "^0.2.0",
     "dsh-sound-pack-loader": "^0.2.0",
     "dsh-confetti": "^0.2.0",
-    "dsh-crew-morale": "^0.2.0"
+    "dsh-crew-morale": "^0.3.0"
   },
   "dsh": {
     "bundle": {
